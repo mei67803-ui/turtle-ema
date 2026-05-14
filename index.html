@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Turtle+EMA 军用版</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#080c14;
+  --card:#0d1526;
+  --border:#1a2744;
+  --green:#00ff88;
+  --red:#ff3344;
+  --yellow:#ffcc00;
+  --blue:#00aaff;
+  --text:#c8d6e5;
+  --dim:#4a5a7a;
+  --font:'Courier New',monospace;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;padding:12px 10px 70px;font-size:13px;user-select:none}
+
+/* 顶部 */
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.top h1{font-size:14px;font-weight:700;letter-spacing:2px;color:var(--green)}
+.top h1::before{content:'◆ ';font-size:10px}
+.top .status{font-size:10px;color:var(--dim);letter-spacing:1px}
+.top .status.online{color:var(--green)}
+
+/* 扫描线效果 */
+@keyframes scan{0%{background-position:0 0}100%{background-position:0 100%}}
+.scanline{position:fixed;top:0;left:0;right:0;height:2px;background:linear-gradient(transparent,var(--green),transparent);opacity:0.1;z-index:9999;pointer-events:none;animation:scan 4s linear infinite}
+
+/* 信号卡 */
+.signal-card{background:var(--card);border:1px solid var(--border);border-radius:4px;padding:16px 14px;margin-bottom:10px;position:relative;overflow:hidden}
+.signal-card::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%}
+.signal-card.long::before{background:var(--green);box-shadow:0 0 10px var(--green)}
+.signal-card.short::before{background:var(--red);box-shadow:0 0 10px var(--red)}
+.signal-card.wait::before{background:var(--dim)}
+
+.signal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.signal-title{font-size:10px;color:var(--dim);letter-spacing:2px;text-transform:uppercase}
+.signal-time{font-size:10px;color:var(--dim)}
+
+.price-row{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.price{font-size:42px;font-weight:700;letter-spacing:-1px;font-family:var(--font)}
+.price.up{color:var(--green)}
+.price.dn{color:var(--red)}
+.price.neutral{color:var(--text)}
+
+.direction{font-size:20px;font-weight:700;letter-spacing:3px;padding:6px 14px;border-radius:2px}
+.direction.long{color:var(--green);background:rgba(0,255,136,0.1);border:1px solid var(--green);animation:blink-green 2s infinite}
+.direction.short{color:var(--red);background:rgba(255,51,68,0.1);border:1px solid var(--red);animation:blink-red 2s infinite}
+.direction.wait{color:var(--dim);background:rgba(74,90,122,0.1);border:1px solid var(--dim)}
+@keyframes blink-green{0%,100%{box-shadow:0 0 0 0 rgba(0,255,136,0.3)}50%{box-shadow:0 0 12px 3px rgba(0,255,136,0.2)}}
+@keyframes blink-red{0%,100%{box-shadow:0 0 0 0 rgba(255,51,68,0.3)}50%{box-shadow:0 0 12px 3px rgba(255,51,68,0.2)}}
+
+.signal-sub{font-size:10px;color:var(--dim);margin-top:4px}
+.signal-sub span.up{color:var(--green)}
+.signal-sub span.dn{color:var(--red)}
+
+/* 订单卡 */
+.order-card{background:var(--card);border:1px solid var(--border);border-radius:4px;padding:14px;margin-bottom:10px}
+.order-title{font-size:10px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;margin-bottom:12px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+.order-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.order-item{background:rgba(0,0,0,0.3);padding:10px 8px;border-radius:2px;text-align:center;border:1px solid var(--border)}
+.order-item.green{border-color:var(--green);background:rgba(0,255,136,0.05)}
+.order-item.red{border-color:var(--red);background:rgba(255,51,68,0.05)}
+.order-label{font-size:9px;color:var(--dim);letter-spacing:1px;margin-bottom:6px;text-transform:uppercase}
+.order-val{font-size:18px;font-weight:700;letter-spacing:1px}
+.order-val.green{color:var(--green)}
+.order-val.red{color:var(--red)}
+.order-val.blue{color:var(--blue)}
+.order-diff{font-size:9px;color:var(--dim);margin-top:3px}
+
+/* 指标网格 */
+.grid-card{background:var(--card);border:1px solid var(--border);border-radius:4px;padding:14px;margin-bottom:10px}
+.grid-title{font-size:10px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px}
+.grid-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}
+.grid-item{background:rgba(0,0,0,0.3);padding:8px 4px;border-radius:2px;text-align:center}
+.grid-label{font-size:8px;color:var(--dim);letter-spacing:1px;margin-bottom:4px;text-transform:uppercase}
+.grid-val{font-size:14px;font-weight:700}
+.grid-val.up{color:var(--green)}
+.grid-val.dn{color:var(--red)}
+.grid-val.neutral{color:var(--dim)}
+
+/* 战术信号 */
+.tactic-card{background:var(--card);border:1px solid var(--border);border-radius:4px;padding:14px;margin-bottom:10px}
+.tactic-title{font-size:10px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px}
+.tactic-row{display:flex;gap:6px;margin-bottom:8px;align-items:flex-start}
+.tactic-icon{font-size:16px;width:24px;text-align:center;padding-top:2px}
+.tactic-text{flex:1;font-size:12px;color:var(--text);line-height:1.5}
+.tactic-text .highlight{color:var(--yellow);font-weight:700}
+.tactic-verdict{font-size:11px;color:var(--dim);margin-top:6px;padding-top:6px;border-top:1px solid var(--border)}
+.tactic-verdict span{color:var(--yellow);font-weight:700}
+
+/* 通知记录 */
+.alert-card{background:var(--card);border:1px solid var(--border);border-radius:4px;padding:14px;margin-bottom:10px}
+.alert-title{font-size:10px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px;display:flex;justify-content:space-between}
+.alert-title button{background:none;border:1px solid var(--border);color:var(--dim);padding:3px 8px;border-radius:2px;font-size:9px;cursor:pointer;font-family:var(--font);letter-spacing:1px}
+.alert-title button:hover{color:var(--text);border-color:var(--text)}
+.alert-list{max-height:200px;overflow-y:auto}
+.alert-entry{background:rgba(0,0,0,0.3);padding:10px 12px;border-radius:2px;margin-bottom:6px;border-left:3px solid;border-left-color:var(--dim);font-size:11px;line-height:1.6}
+.alert-entry.long{border-left-color:var(--green)}
+.alert-entry.short{border-left-color:var(--red)}
+.alert-entry .alert-dir{font-weight:700;margin-bottom:2px;letter-spacing:1px}
+.alert-entry.long .alert-dir{color:var(--green)}
+.alert-entry.short .alert-dir{color:var(--red)}
+.alert-entry .alert-time{color:var(--dim);font-size:9px}
+.alert-entry .alert-reason{color:var(--dim);margin-top:3px;font-size:10px}
+.alert-empty{text-align:center;color:var(--dim);font-size:11px;padding:20px 0}
+
+/* 底部导航 */
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:4px;padding:8px 10px;background:var(--bg);border-top:1px solid var(--border);z-index:100}
+.nav-btn{flex:1;padding:10px 4px;background:var(--card);border:1px solid var(--border);border-radius:2px;color:var(--dim);font-size:10px;font-weight:700;cursor:pointer;letter-spacing:1px;text-align:center;font-family:var(--font);transition:all .2s}
+.nav-btn.active{color:var(--green);border-color:var(--green);background:rgba(0,255,136,0.05)}
+.nav-btn.active.short{color:var(--red);border-color:var(--red);background:rgba(255,51,68,0.05)}
+
+section{display:none;padding-bottom:60px}
+section.active{display:block}
+
+/* 闪烁 */
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.5}}
+.blink{animation:blink 1.5s infinite}
+
+/* 刷新按钮 */
+.refresh-btn{width:100%;background:var(--card);border:1px solid var(--border);color:var(--green);padding:12px;border-radius:2px;font-size:12px;font-weight:700;cursor:pointer;font-family:var(--font);letter-spacing:2px;margin-top:10px}
+.refresh-btn:active{background:rgba(0,255,136,0.1)}
+
+/* 通知权限提示 */
+.notify-hint{text-align:center;font-size:10px;color:var(--dim);margin-top:6px;letter-spacing:1px}
+</style>
+</head>
+<body>
+
+<div class="scanline"></div>
+
+<div class="top">
+  <h1>TURTLE+EMA 军用版</h1>
+  <div class="status" id="netStatus">[ OKX 连接中 ]</div>
+</div>
+
+<!-- 信号页面 -->
+<section id="secSignal" class="active">
+  <div class="signal-card wait" id="signalCard">
+    <div class="signal-header">
+      <div class="signal-title">战场态势</div>
+      <div class="signal-time" id="updateTime">--:--:--</div>
+    </div>
+    <div class="price-row">
+      <div class="price neutral" id="priceDisplay">------</div>
+      <div class="direction wait" id="dirBadge">等待</div>
+    </div>
+    <div class="signal-sub" id="priceSub">EMA10 <span class="up">--</span> / EMA30 <span class="dn">--</span> · 20日高-- / 低--</div>
+  </div>
+
+  <div class="order-card">
+    <div class="order-title">订单指令 ORDER</div>
+    <div class="order-grid">
+      <div class="order-item">
+        <div class="order-label">入场 ENTRY</div>
+        <div class="order-val blue" id="entryVal">$------</div>
+        <div class="order-diff" id="entryDiff">基准价格</div>
+      </div>
+      <div class="order-item green">
+        <div class="order-label">止损 SL</div>
+        <div class="order-val green" id="slVal">$------</div>
+        <div class="order-diff" id="slDiff">-0.8%</div>
+      </div>
+      <div class="order-item red">
+        <div class="order-label">止盈 TP</div>
+        <div class="order-val red" id="tpVal">$------</div>
+        <div class="order-diff" id="tpDiff">+2.0%</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-card">
+    <div class="grid-title">战术指标 TACTICAL</div>
+    <div class="grid-row">
+      <div class="grid-item">
+        <div class="grid-label">EMA10</div>
+        <div class="grid-val neutral" id="ema10Val">--</div>
+      </div>
+      <div class="grid-item">
+        <div class="grid-label">EMA30</div>
+        <div class="grid-val neutral" id="ema30Val">--</div>
+      </div>
+      <div class="grid-item">
+        <div class="grid-label">EMA200</div>
+        <div class="grid-val neutral" id="ema200Val">--</div>
+      </div>
+      <div class="grid-item">
+        <div class="grid-label">ADX</div>
+        <div class="grid-val neutral" id="adxVal">--</div>
+      </div>
+    </div>
+    <div class="grid-row">
+      <div class="grid-item">
+        <div class="grid-label">RSI</div>
+        <div class="grid-val neutral" id="rsiVal">--</div>
+      </div>
+      <div class="grid-item">
+        <div class="grid-label">20日高</div>
+        <div class="grid-val neutral" id="high20Val">--</div>
+      </div>
+      <div class="grid-item">
+        <div class="grid-label">20日低</div>
+        <div class="grid-val neutral" id="low20Val">--</div>
+      </div>
+      <div class="grid-item">
+        <div class="grid-label">ATR%</div>
+        <div class="grid-val neutral" id="atrVal">--</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tactic-card">
+    <div class="tactic-title">战术分析 TACTICAL ANALYSIS</div>
+    <div class="tactic-row">
+      <div class="tactic-icon" id="trendIcon">⏸</div>
+      <div class="tactic-text" id="trendText">分析中，等待数据...</div>
+    </div>
+    <div class="tactic-row">
+      <div class="tactic-icon" id="emaIcon">⬡</div>
+      <div class="tactic-text" id="emaText">EMA趋势 --</div>
+    </div>
+    <div class="tactic-row">
+      <div class="tactic-icon" id="breakIcon">⬡</div>
+      <div class="tactic-text" id="breakText">20日突破 --</div>
+    </div>
+    <div class="tactic-row">
+      <div class="tactic-icon" id="volIcon">⬡</div>
+      <div class="tactic-text" id="volText">成交量确认 --</div>
+    </div>
+    <div class="tactic-verdict" id="tacticVerdict">综合判决：<span>等待</span></div>
+  </div>
+
+  <button class="refresh-btn" id="refreshBtn" onclick="manualRefresh()">◈ 刷新数据 REFRESH ◈</button>
+</section>
+
+<!-- 通知记录页面 -->
+<section id="secLog">
+  <div class="alert-card">
+    <div class="alert-title">
+      <span>作战记录 COMBAT LOG</span>
+      <button onclick="clearAlertLog()">清空</button>
+    </div>
+    <div class="alert-list" id="alertList">
+      <div class="alert-empty">暂无作战记录</div>
+    </div>
+  </div>
+</section>
+
+<!-- 设置页面 -->
+<section id="secSettings">
+  <div class="grid-card">
+    <div class="grid-title">参数设置 PARAMETERS</div>
+    <div class="order-grid" style="grid-template-columns:1fr 1fr">
+      <div class="order-item" style="border-color:var(--green)">
+        <div class="order-label">止损 SL %</div>
+        <div class="order-val green" id="slDisplay">0.8</div>
+      </div>
+      <div class="order-item" style="border-color:var(--red)">
+        <div class="order-label">止盈 TP %</div>
+        <div class="order-val red" id="tpDisplay">2.0</div>
+      </div>
+    </div>
+    <div style="margin-top:10px;font-size:10px;color:var(--dim);text-align:center;letter-spacing:1px">
+      SL/TP由策略优化自动设定，无需手动调整
+    </div>
+  </div>
+  <div class="grid-card">
+    <div class="grid-title">通知设置 NOTIFICATION</div>
+    <button class="refresh-btn" id="notifyBtn" onclick="requestNotif()" style="margin-top:0">[ 开启作战通知 ]</button>
+    <div class="notify-hint" id="notifHint">开启后将推送入场/止损/止盈信号</div>
+  </div>
+  <div class="grid-card">
+    <div class="grid-title">关于 STRATEGY</div>
+    <div style="font-size:11px;color:var(--dim);line-height:2;letter-spacing:1px">
+      策略：TURTLE+EMA 短线策略<br>
+      做多：EMA多头 + 20日突破 + ADX≥25<br>
+      做空：EMA空头 + 20日跌破 + ADX≥25<br>
+      SL=0.8% | TP=2.0%<br>
+      <br>
+      核心思想：趋势确认后追击<br>
+      关键：让利润奔跑，截断亏损
+    </div>
+  </div>
+</section>
+
+<!-- 底部导航 -->
+<div class="bottom-nav">
+  <button class="nav-btn active" id="navSignal" onclick="switchTab('Signal')">📡 信号</button>
+  <button class="nav-btn" id="navLog" onclick="switchTab('Log')">📋 记录</button>
+  <button class="nav-btn" id="navSettings" onclick="switchTab('Settings')">⚙ 设置</button>
+</div>
+
+<script>
+// ─── 存储 ───────────────────────────────────────────
+const $ = id => document.getElementById(id);
+let alertLog = JSON.parse(localStorage.getItem('turtle_alerts') || '[]');
+let lastSignal = { direction: 'wait', time: 0 };
+
+// ─── 数据获取 ───────────────────────────────────────
+async function fetchData() {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 12000);
+    const r = await fetch('https://www.okx.com/api/v5/market/candles?instId=BTC-USD-SWAP&bar=15m&limit=200', { signal: ctrl.signal });
+    clearTimeout(t);
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (d.code !== '0' || !d.data) return null;
+    return d.data;
+  } catch { return null; }
+}
+
+// ─── 指标计算 ───────────────────────────────────────
+function calcEMA(arr, n) {
+  const k = 2 / (n + 1);
+  const out = new Array(arr.length).fill(null);
+  let ema = arr.slice(0, n).reduce((a, b) => a + b, 0) / n;
+  for (let i = n - 1; i < arr.length; i++) {
+    ema = arr[i] * k + ema * (1 - k);
+    out[i] = ema;
+  }
+  return out;
+}
+
+function calcRSI(arr, n = 14) {
+  const out = new Array(arr.length).fill(null);
+  let gain = 0, loss = 0;
+  for (let i = 1; i <= n; i++) {
+    const diff = arr[i] - arr[i - 1];
+    if (diff > 0) gain += diff; else loss -= diff;
+  }
+  let rs = loss === 0 ? 100 : gain / loss;
+  out[n] = loss === 0 ? 100 : 100 - 100 / (1 + rs);
+  for (let i = n + 1; i < arr.length; i++) {
+    const diff = arr[i] - arr[i - 1];
+    const g = diff > 0 ? diff : 0, l = diff < 0 ? -diff : 0;
+    gain = (gain * (n - 1) + g) / n;
+    loss = (loss * (n - 1) + l) / n;
+    rs = loss === 0 ? 100 : gain / loss;
+    out[i] = loss === 0 ? 100 : 100 - 100 / (1 + rs);
+  }
+  return out;
+}
+
+function calcADX(h, l, c) {
+  const n = h.length;
+  const plusDM = new Array(n).fill(0);
+  const minusDM = new Array(n).fill(0);
+  for (let i = 1; i < n; i++) {
+    const hpd = h[i] - h[i - 1], lpd = l[i - 1] - l[i];
+    if (hpd > 0 && hpd > lpd) plusDM[i] = hpd;
+    if (lpd > 0 && lpd > hpd) minusDM[i] = lpd;
+  }
+  const tr = new Array(n).fill(0);
+  tr[0] = h[0] - l[0];
+  for (let i = 1; i < n; i++) tr[i] = Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1]));
+  const atrArr = calcEMA(tr, 14);
+  const plusDI = atrArr.map((v, i) => v > 0 ? plusDM[i] / v * 100 : 0);
+  const minusDI = atrArr.map((v, i) => v > 0 ? minusDM[i] / v * 100 : 0);
+  const adxArr = new Array(n).fill(0);
+  for (let i = 14; i < n; i++) {
+    const sum = plusDI[i] + minusDI[i];
+    const dx = sum > 0 ? Math.abs(plusDI[i] - minusDI[i]) / sum * 100 : 0;
+    if (i === 14) adxArr[i] = dx;
+    else adxArr[i] = (adxArr[i - 1] * 13 + dx) / 14;
+  }
+  return { adx: adxArr, atr: atrArr };
+}
+
+// ─── 通知 ───────────────────────────────────────────
+function requestNotif() {
+  if (!('Notification' in window)) {
+    showToast('浏览器不支持通知');
+    return;
+  }
+  Notification.requestPermission().then(p => {
+    if (p === 'granted') {
+      $('notifyBtn').textContent = '[ 通知已开启 ]';
+      $('notifyBtn').style.color = 'var(--green)';
+      $('notifHint').textContent = '作战通知已开启，关键信号将推送';
+      showToast('通知已开启');
+    } else {
+      showToast('通知被拒绝');
+    }
+  });
+}
+
+function sendNotif(title, body) {
+  if (Notification.permission === 'granted') {
+    new Notification(title, { body, icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">📡</text></svg>', tag: 'turtle-ema' });
+  }
+}
+
+function addAlert(direction, reason, price) {
+  const now = Date.now();
+  alertLog.unshift({
+    direction, reason, price,
+    time: now,
+    ts: new Date(now).toLocaleString('zh-CN')
+  });
+  if (alertLog.length > 50) alertLog = alertLog.slice(0, 50);
+  localStorage.setItem('turtle_alerts', JSON.stringify(alertLog));
+  renderAlertLog();
+}
+
+function clearAlertLog() {
+  alertLog = [];
+  localStorage.removeItem('turtle_alerts');
+  renderAlertLog();
+}
+
+function renderAlertLog() {
+  const list = $('alertList');
+  if (alertLog.length === 0) {
+    list.innerHTML = '<div class="alert-empty">暂无作战记录</div>';
+    return;
+  }
+  list.innerHTML = alertLog.slice(0, 30).map(a => `
+    <div class="alert-entry ${a.direction}">
+      <div class="alert-dir">${a.direction === 'long' ? '▲ 做多信号' : a.direction === 'short' ? '▼ 做空信号' : '◇ 观望'}</div>
+      <div class="alert-time">${a.ts} @ $${a.price}</div>
+      <div class="alert-reason">${a.reason}</div>
+    </div>
+  `).join('');
+}
+
+function showToast(msg) {
+  const toast = document.createElement('div');
+  toast.style = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);background:#0d1526;border:1px solid var(--green);color:var(--green);padding:8px 20px;border-radius:2px;font-size:12px;z-index:9999;letter-spacing:1px;font-family:var(--font)';
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 2500);
+}
+
+// ─── 标签页 ─────────────────────────────────────────
+function switchTab(name) {
+  ['Signal', 'Log', 'Settings'].forEach(n => {
+    $(`sec${n}`).classList.remove('active');
+    $(`nav${n}`).classList.remove('active');
+  });
+  $(`sec${name}`).classList.add('active');
+  const navBtn = $(`nav${name}`);
+  navBtn.classList.add('active');
+  if (name === 'Log') renderAlertLog();
+}
+
+// ─── 主逻辑 ─────────────────────────────────────────
+const SL_PCT = 0.8;
+const TP_PCT = 2.0;
+
+async function update() {
+  const btn = $('refreshBtn');
+  btn.textContent = '◈ 数据加载中 ◈';
+  btn.disabled = true;
+  $('netStatus').textContent = '[ 连接中... ]';
+  $('netStatus').classList.remove('online');
+
+  const raw = await fetchData();
+  if (!raw) {
+    $('netStatus').textContent = '[ 连接失败 ]';
+    btn.textContent = '◈ 刷新数据 REFRESH ◈';
+    btn.disabled = false;
+    return;
+  }
+
+  $('netStatus').textContent = '[ OKX 在线 ]';
+  $('netStatus').classList.add('online');
+
+  // 数据整理（OKX降序）
+  const closes = raw.map(c => parseFloat(c[4]));
+  const highs = raw.map(c => parseFloat(c[2]));
+  const lows = raw.map(c => parseFloat(c[3]));
+  const n = closes.length;
+  const price = closes[0];
+
+  // 指标
+  const ema10 = calcEMA(closes, 10);
+  const ema30 = calcEMA(closes, 30);
+  const ema200 = calcEMA(closes, 200);
+  const rsiArr = calcRSI(closes);
+  const { adx, atr: atrArr } = calcADX(highs, lows, closes);
+  const ema10v = ema10[n - 1];
+  const ema30v = ema30[n - 1];
+  const ema200v = ema200[n - 1];
+  const adxV = adx[n - 1] || 0;
+  const rsiV = rsiArr[n - 1] || 50;
+  const atrV = atrArr[n - 1] || 0;
+  const atrPct = atrV / price * 100;
+
+  // 20日突破
+  const high20 = Math.max(...highs.slice(0, 20));
+  const low20 = Math.min(...lows.slice(0, 20));
+  const aboveHigh20 = price > high20;
+  const belowLow20 = price < low20;
+
+  // EMA趋势
+  const emaBull = ema10v > ema30v;
+  const emaBear = ema10v < ema30v;
+  const aboveEMA200 = price > ema200v;
+  const belowEMA200 = price < ema200v;
+
+  // 判决
+  let direction = 'wait';
+  let verdict = '◇ 观望';
+  let reason = '';
+  let sl = 0, tp = 0;
+
+  if (emaBull && aboveHigh20 && adxV >= 25 && aboveEMA200) {
+    direction = 'long'; verdict = '▲ 做多'; sl = price * (1 - SL_PCT / 100); tp = price * (1 + TP_PCT / 100);
+    reason = `EMA多头+突破20日高+ADX=${adxV.toFixed(1)}≥25+EMA200上方`;
+  } else if (emaBear && belowLow20 && adxV >= 25 && belowEMA200) {
+    direction = 'short'; verdict = '▼ 做空'; sl = price * (1 + SL_PCT / 100); tp = price * (1 - TP_PCT / 100);
+    reason = `EMA空头+跌破20日低+ADX=${adxV.toFixed(1)}≥25+EMA200下方`;
+  } else if (emaBull && adxV >= 20 && rsiV >= 40 && rsiV <= 60 && aboveEMA200) {
+    direction = 'long'; verdict = '▲ 回调做多'; sl = price * (1 - SL_PCT / 100); tp = price * (1 + TP_PCT / 100);
+    reason = `EMA多头+ADX=${adxV.toFixed(1)}≥20+RSI中性回调`;
+  } else if (emaBear && adxV >= 20 && rsiV >= 40 && rsiV <= 60 && belowEMA200) {
+    direction = 'short'; verdict = '▼ 反弹做空'; sl = price * (1 + SL_PCT / 100); tp = price * (1 - TP_PCT / 100);
+    reason = `EMA空头+ADX=${adxV.toFixed(1)}≥20+RSI中性反弹`;
+  } else if (adxV < 20) {
+    verdict = '◇ 震荡'; reason = `ADX=${adxV.toFixed(1)}<20 趋势不明`;
+  } else {
+    verdict = '◇ 等待'; reason = '等待入场条件确认';
+  }
+
+  // ─── 渲染 ───
+  // 信号卡
+  const card = $('signalCard');
+  card.className = `signal-card ${direction}`;
+  $('priceDisplay').textContent = '$' + price.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  $('priceDisplay').className = `price ${direction === 'long' ? 'up' : direction === 'short' ? 'dn' : 'neutral'}`;
+  $('dirBadge').textContent = verdict;
+  $('dirBadge').className = `direction ${direction}`;
+  $('priceSub').innerHTML = `EMA10 <span class="${emaBull ? 'up' : 'dn'}">${ema10v.toFixed(0)}</span> / EMA30 <span class="${emaBear ? 'dn' : 'up'}">${ema30v.toFixed(0)}</span> · 20日高<span class="up">${high20.toFixed(0)}</span>/低<span class="dn">${low20.toFixed(0)}</span>`;
+  $('updateTime').textContent = new Date().toLocaleTimeString('zh-CN');
+
+  // 订单
+  $('entryVal').textContent = '$' + price.toFixed(2);
+  $('entryDiff').textContent = '基准价格';
+  if (direction !== 'wait') {
+    $('slVal').textContent = '$' + sl.toFixed(0);
+    $('tpVal').textContent = '$' + tp.toFixed(0);
+    $('slDiff').textContent = `-${SL_PCT}%`;
+    $('tpDiff').textContent = `+${TP_PCT}%`;
+  } else {
+    $('slVal').textContent = '$--';
+    $('tpVal').textContent = '$--';
+    $('slDiff').textContent = '--';
+    $('tpDiff').textContent = '--';
+  }
+
+  // 指标
+  $('ema10Val').textContent = ema10v.toFixed(0);
+  $('ema10Val').className = `grid-val ${emaBull ? 'up' : 'dn'}`;
+  $('ema30Val').textContent = ema30v.toFixed(0);
+  $('ema30Val').className = `grid-val ${emaBear ? 'dn' : 'up'}`;
+  $('ema200Val').textContent = ema200v.toFixed(0);
+  $('ema200Val').className = `grid-val ${aboveEMA200 ? 'up' : 'dn'}`;
+  $('adxVal').textContent = adxV.toFixed(1);
+  $('adxVal').className = `grid-val ${adxV >= 25 ? 'up' : adxV >= 20 ? 'neutral' : 'dn'}`;
+  $('rsiVal').textContent = rsiV.toFixed(0);
+  $('rsiVal').className = `grid-val ${rsiV < 30 ? 'up' : rsiV > 70 ? 'dn' : 'neutral'}`;
+  $('high20Val').textContent = high20.toFixed(0);
+  $('low20Val').textContent = low20.toFixed(0);
+  $('atrVal').textContent = atrPct.toFixed(2) + '%';
+
+  // 战术分析
+  // 趋势
+  if (aboveEMA200) {
+    $('trendIcon').textContent = '📈';
+    $('trendText').innerHTML = `整体强势 | 价格<span class="highlight">>EMA200</span> | <span class="highlight">${ema200v.toFixed(0)}</span>`;
+  } else if (belowEMA200) {
+    $('trendIcon').textContent = '📉';
+    $('trendText').innerHTML = `整体弱势 | 价格<span class="highlight"><EMA200</span> | <span class="highlight">${ema200v.toFixed(0)}</span>`;
+  } else {
+    $('trendIcon').textContent = '↔';
+    $('trendText').textContent = '整固中 | 价格≈EMA200';
+  }
+
+  // EMA
+  if (emaBull) {
+    $('emaIcon').textContent = '▲';
+    $('emaText').innerHTML = `EMA多头排列 | EMA10<span class="up">${ema10v.toFixed(0)}</span> > EMA30<span class="up">${ema30v.toFixed(0)}</span>`;
+  } else if (emaBear) {
+    $('emaIcon').textContent = '▼';
+    $('emaText').innerHTML = `EMA空头排列 | EMA10<span class="dn">${ema10v.toFixed(0)}</span> < EMA30<span class="dn">${ema30v.toFixed(0)}</span>`;
+  } else {
+    $('emaIcon').textContent = '⬡';
+    $('emaText').textContent = 'EMA收敛中 | 等待方向';
+  }
+
+  // 20日突破
+  if (aboveHigh20) {
+    $('breakIcon').textContent = '◈';
+    $('breakText').innerHTML = `突破20日最高 <span class="highlight">${high20.toFixed(0)}</span> | 动能确认`;
+  } else if (belowLow20) {
+    $('breakIcon').textContent = '◈';
+    $('breakText').innerHTML = `跌破20日最低 <span class="highlight">${low20.toFixed(0)}</span> | 动能确认`;
+  } else {
+    $('breakIcon').textContent = '⬡';
+    $('breakText').textContent = `20日区间内 | 高${high20.toFixed(0)}/低${low20.toFixed(0)}`;
+  }
+
+  // 成交量（简化：看价格变化幅度）
+  const priceChg = (price - closes[1]) / closes[1] * 100;
+  if (Math.abs(priceChg) > 1) {
+    $('volIcon').textContent = '❲❳';
+    $('volText').innerHTML = `价格变动<span class="highlight">${priceChg > 0 ? '+' : ''}${priceChg.toFixed(2)}%</span> | 活跃`;
+  } else {
+    $('volIcon').textContent = '⬡';
+    $('volText').textContent = `价格变动 ${priceChg.toFixed(2)}% | 盘整`;
+  }
+
+  // 判决
+  $('tacticVerdict').innerHTML = `综合判决：<span>${verdict}</span>`;
+
+  // ─── 信号检测 ───
+  if (direction !== 'wait' && direction !== lastSignal.direction) {
+    const now = Date.now();
+    if (now - lastSignal.time > 300000) { // 5分钟内不重复
+      const icon = direction === 'long' ? '📈' : '📉';
+      showToast(icon + ' ' + verdict);
+      sendNotif('TURTLE+EMA ' + verdict, `${reason} @ $${price}`);
+      addAlert(direction, reason, price.toFixed(2));
+      lastSignal = { direction, time: now };
+    }
+  }
+
+  btn.textContent = '◈ 刷新数据 REFRESH ◈';
+  btn.disabled = false;
+}
+
+function manualRefresh() { update(); }
+
+// ─── 初始化 ───
+renderAlertLog();
+if (Notification.permission === 'granted') {
+  $('notifyBtn').textContent = '[ 通知已开启 ]';
+  $('notifHint').textContent = '作战通知已开启，关键信号将推送';
+}
+update();
+setInterval(update, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+</script>
+</body>
+</html>
