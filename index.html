@@ -303,17 +303,38 @@ let alertLog = JSON.parse(localStorage.getItem('turtle_alerts') || '[]');
 let lastSignal = { direction: 'wait', time: 0 };
 
 // ─── 数据获取 ───────────────────────────────────────
+// 返回格式: { data: [[ts,o,h,l,c,...], ...], source: 'okx'|'binance' }
 async function fetchData() {
+  // 尝试 OKX
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 12000);
+    const t = setTimeout(() => ctrl.abort(), 10000);
     const r = await fetch('https://www.okx.com/api/v5/market/candles?instId=BTC-USD-SWAP&bar=15m&limit=200', { signal: ctrl.signal });
     clearTimeout(t);
-    if (!r.ok) return null;
+    if (!r.ok) throw new Error('OKX not ok');
     const d = await r.json();
-    if (d.code !== '0' || !d.data) return null;
-    return d.data;
-  } catch { return null; }
+    if (d.code === '0' && d.data && d.data.length > 0) {
+      return { data: d.data, source: 'okx' };
+    }
+  } catch(e) { /* 继续尝试 Binance */ }
+
+  // 备用 Binance
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 10000);
+    const r = await fetch('https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=15m&limit=500', { signal: ctrl.signal });
+    clearTimeout(t);
+    if (!r.ok) throw new Error('Binance not ok');
+    const d = await r.json();
+    if (d && d.length > 0) {
+      return {
+        data: d.map(k => [k[0], k[1], k[2], k[3], k[4]]).reverse(),
+        source: 'binance'
+      };
+    }
+  } catch(e) { /* 全部失败 */ }
+
+  return null;
 }
 
 // ─── 指标计算 ───────────────────────────────────────
@@ -461,15 +482,17 @@ async function update() {
   $('netStatus').textContent = '[ 连接中... ]';
   $('netStatus').classList.remove('online');
 
-  const raw = await fetchData();
-  if (!raw) {
+  const result = await fetchData();
+  if (!result) {
     $('netStatus').textContent = '[ 连接失败 ]';
     btn.textContent = '◈ 刷新数据 REFRESH ◈';
     btn.disabled = false;
     return;
   }
-
-  $('netStatus').textContent = '[ OKX 在线 ]';
+  const raw = result.data;
+  const src = result.source;
+  const srcLabel = src === 'okx' ? 'OKX' : 'BINANCE';
+  $('netStatus').textContent = `[ ${srcLabel} 在线 ]`;
   $('netStatus').classList.add('online');
 
   // 数据整理（OKX降序）
